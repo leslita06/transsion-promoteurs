@@ -36,7 +36,7 @@
     document.querySelectorAll('[data-v]').forEach(e => e.classList.toggle('on', e.dataset.v === v));
     document.body.dataset.v = v; closeD();
     if (!done[v]) { done[v] = 1; R[v](); }
-    if (v === 'carte' && map) setTimeout(() => map.invalidateSize(), 50);
+    if (v === 'carte' && map) setTimeout(() => { map.invalidateSize(); declutter(); }, 50);
     window.scrollTo(0, 0);
   }
 
@@ -184,8 +184,30 @@
     map.createPane('zoneLabels');
     map.getPane('zoneLabels').style.zIndex = 640;
     layer = L.layerGroup().addTo(map);
+    map.on('zoomend moveend resize', declutter);
     draw(true);
   }
+  /* étiquettes de communes : chacune essaie le dessus, le dessous, la droite puis la gauche de son point ;
+     si aucune place n'est libre, elle se masque et revient en zoomant (les communes qui ont le plus de points passent d'abord) */
+  const POS = ['haut', 'bas', 'droite', 'gauche'];
+  function declutter() {
+    const pane = map && map.getPane('zoneLabels'); if (!pane || !map.getContainer().offsetWidth) return;
+    const els = [...pane.querySelectorAll('.zl')].sort((a, b) => b.dataset.n - a.dataset.n);
+    const C0 = map.getContainer().getBoundingClientRect();
+    const dedans = r => r.left >= C0.left + 4 && r.right <= C0.right - 4 && r.top >= C0.top + 4 && r.bottom <= C0.bottom - 4;
+    const kept = [], over = (r, k) => r.left < k.right + 4 && r.right > k.left - 4 && r.top < k.bottom + 3 && r.bottom > k.top - 3;
+    els.forEach(e => {
+      e.style.visibility = '';
+      const ord = e.dataset.p ? [e.dataset.p, ...POS.filter(x => x !== e.dataset.p)] : POS;
+      for (const p of ord) {
+        e.className = 'zl ' + p;
+        const r = e.getBoundingClientRect();
+        if (dedans(r) && !kept.some(k => over(r, k))) { kept.push(r); return; }
+      }
+      e.style.visibility = 'hidden';
+    });
+  }
+
   function draw(fit) {
     layer.clearLayers();
     const ps = D.points.filter(p => (fG === 'all' || p.g === fG) && (fE === 'all' || C.etat(p) === fE));
@@ -197,7 +219,12 @@
       m.on('click', () => fichePoint(p.id)); m.addTo(layer);
     });
     const zs = D.zones.filter(z => fG === 'all' || z.g === fG);
-    if (fG !== 'all') zs.forEach(z => L.marker([z.la + (z.g === 'Abidjan' ? 0.012 : 0.09), z.lo], { pane: 'zoneLabels', icon: L.divIcon({ className: '', html: `<span class="zl">${z.z}</span>`, iconSize: null }), interactive: false }).addTo(layer));
+    if (fG !== 'all') {
+      const nb = {}; D.points.forEach(p => { nb[p.z] = (nb[p.z] || 0) + 1; });
+      const PREF = { Marcory: 'bas', Cocody: 'droite', 'Port-Bouët': 'bas' };
+      zs.forEach(z => L.marker([z.la, z.lo], { pane: 'zoneLabels', icon: L.divIcon({ className: 'zlw', html: `<span class="zl ${PREF[z.z] || 'haut'}" data-p="${PREF[z.z] || ''}" data-n="${nb[z.z] || 0}">${z.z}</span>`, iconSize: [0, 0] }), interactive: false }).addTo(layer));
+    }
+    setTimeout(declutter, 0);
     if (fit) {
       const pts = D.points.filter(p => fG === 'all' || p.g === fG).map(p => [p.la, p.lo]);
       if (pts.length) map.fitBounds(pts, { padding: [30, 30] });
