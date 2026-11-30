@@ -181,6 +181,8 @@
     $('f-e').querySelectorAll('button').forEach(b => b.onclick = () => { fE = b.dataset.k; $('f-e').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); draw(false); });
     map = L.map('map', { zoomControl: !matchMedia('(max-width:900px)').matches }).setView([5.35, -4.0], 11);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' }).addTo(map);
+    map.createPane('zoneLabels');
+    map.getPane('zoneLabels').style.zIndex = 640;
     layer = L.layerGroup().addTo(map);
     draw(true);
   }
@@ -195,7 +197,7 @@
       m.on('click', () => fichePoint(p.id)); m.addTo(layer);
     });
     const zs = D.zones.filter(z => fG === 'all' || z.g === fG);
-    if (fG !== 'all') zs.forEach(z => L.marker([z.la + (z.g === 'Abidjan' ? 0.012 : 0.09), z.lo], { icon: L.divIcon({ className: '', html: `<span class="zl">${z.z}</span>`, iconSize: null }), interactive: false }).addTo(layer));
+    if (fG !== 'all') zs.forEach(z => L.marker([z.la + (z.g === 'Abidjan' ? 0.012 : 0.09), z.lo], { pane: 'zoneLabels', icon: L.divIcon({ className: '', html: `<span class="zl">${z.z}</span>`, iconSize: null }), interactive: false }).addTo(layer));
     if (fit) {
       const pts = D.points.filter(p => fG === 'all' || p.g === fG).map(p => [p.la, p.lo]);
       if (pts.length) map.fitBounds(pts, { padding: [30, 30] });
